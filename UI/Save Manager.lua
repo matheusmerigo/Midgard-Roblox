@@ -1,13 +1,13 @@
 -- [Services & Raw FS]
-local cloneref = (cloneref or clonereference or function(instance: any)
+local resolveRef = (cloneref or clonereference or function(instance: any)
     return instance
 end)
 local cloneFn = (clonefunction or copyfunction or function(func)
     return func
 end)
 
-local HttpService: HttpService = cloneref(game:GetService("HttpService"))
-local Players: Players = cloneref(game:GetService("Players"))
+local HttpService: HttpService = resolveRef(game:GetService("HttpService"))
+local Players: Players = resolveRef(game:GetService("Players"))
 local unpackFn = table.unpack or unpack
 
 local RawFS = {
@@ -553,7 +553,7 @@ local SaveManager = {} do
             self.PendingLoadWorker = nil
         end)
 
-        if typeof(thread) == "thread" and coroutine.status(thread) ~= "dead" then
+        if typeof(thread) == "thread" and coroutine.status((thread :: any) :: thread) ~= "dead" then
             self.PendingLoadWorker = thread
         else
             self.PendingLoadWorker = nil
@@ -819,7 +819,7 @@ local SaveManager = {} do
                 resolvedUrl = "https://pastebin.com/raw/" .. pastebinId
             end
 
-            local okFetch, fetched = pcall(game.HttpGet, game, resolvedUrl)
+            local okFetch, fetched = pcall((game :: any).HttpGet, game, resolvedUrl)
             if not okFetch or type(fetched) ~= "string" or fetched == "" then
                 return false, "failed to fetch config url" .. (not okFetch and (": " .. tostring(fetched)) or "")
             end

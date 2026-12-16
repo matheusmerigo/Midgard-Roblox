@@ -1,33 +1,31 @@
 -- [Services & Executor Shims]
-local cloneref = (cloneref or clonereference or function(instance: any)
+local resolveRef = (cloneref or clonereference or function(instance: any)
     return instance
 end)
-local CoreGui: CoreGui = cloneref(game:GetService("CoreGui"))
-local Players: Players = cloneref(game:GetService("Players"))
-local RunService: RunService = cloneref(game:GetService("RunService"))
-local SoundService: SoundService = cloneref(game:GetService("SoundService"))
-local UserInputService: UserInputService = cloneref(game:GetService("UserInputService"))
-local TextService: TextService = cloneref(game:GetService("TextService"))
-local Teams: Teams = cloneref(game:GetService("Teams"))
-local TweenService: TweenService = cloneref(game:GetService("TweenService"))
-local _HttpService: HttpService = cloneref(game:GetService("HttpService"))
-local ContentProvider: ContentProvider = cloneref(game:GetService("ContentProvider"))
+local CoreGui: CoreGui = resolveRef(game:GetService("CoreGui"))
+local Players: Players = resolveRef(game:GetService("Players"))
+local RunService: RunService = resolveRef(game:GetService("RunService"))
+local SoundService: SoundService = resolveRef(game:GetService("SoundService"))
+local UserInputService: UserInputService = resolveRef(game:GetService("UserInputService"))
+local TextService: TextService = resolveRef(game:GetService("TextService"))
+local Teams: Teams = resolveRef(game:GetService("Teams"))
+local TweenService: TweenService = resolveRef(game:GetService("TweenService"))
+local _HttpService: HttpService = resolveRef(game:GetService("HttpService"))
+local ContentProvider: ContentProvider = resolveRef(game:GetService("ContentProvider"))
 local UnpackFn = table.unpack or unpack
 local TextBoundsParams = Instance.new("GetTextBoundsParams")
 TextBoundsParams.RichText = true
 
-local getgenv = getgenv or function()
+local resolveGenv = getgenv or function()
     return shared
 end
-if type(protectgui) ~= "function" then
-    protectgui = (syn and syn.protect_gui) or function() end
-end
-local gethui = gethui or function()
+local resolveProtectGui = (type(protectgui) == "function" and protectgui) or (syn and syn.protect_gui) or function() end
+local resolveHui = gethui or function()
     return CoreGui
 end
 
 local LocalPlayer = Players.LocalPlayer or Players.PlayerAdded:Wait()
-local Mouse = cloneref(LocalPlayer:GetMouse())
+local Mouse = resolveRef(LocalPlayer:GetMouse())
 
 -- [Public Registries]
 local Labels = {}
@@ -156,7 +154,7 @@ if RunService:IsStudio() then
         Library.OriginalMinSize = Vector2.new(480, 360)
     end
 else
-    local platformOk, platform = pcall(UserInputService.GetPlatform, UserInputService)
+    local platformOk, platform = pcall((UserInputService :: any).GetPlatform, UserInputService)
     if platformOk then
         Library.DevicePlatform = platform
     end
@@ -1965,8 +1963,8 @@ local function setInstanceParent(object: Instance, parent: Instance)
 end
 
 local function ParentUI(Object: Instance)
-    pcall(protectgui, Object)
-    local okHui, targetParent = pcall(gethui)
+    pcall(resolveProtectGui, Object)
+    local okHui, targetParent = pcall(resolveHui)
     local success = okHui and targetParent and pcall(setInstanceParent, Object, targetParent) or false
 
     if not (success and Object.Parent) then
@@ -2032,16 +2030,16 @@ function Library:GetDarkerColor(Color: Color3): Color3
 end
 
 local BoundsCache, BoundsCount = {}, 0
-function Library:GetTextBounds(Text: string, Font: Font, Size: number, Width: number?): (number, number)
+function Library:GetTextBounds(Text: string, textFont: Font, Size: number, Width: number?): (number, number)
     local resolvedWidth = math.floor(Width or workspace.CurrentCamera.ViewportSize.X - 32)
-    local key = table.concat({ Font.Family, Font.Weight.Name, Font.Style.Name, tostring(Size), tostring(resolvedWidth), Text }, "|")
+    local key = table.concat({ textFont.Family, textFont.Weight.Name, textFont.Style.Name, tostring(Size), tostring(resolvedWidth), Text }, "|")
     local hit = BoundsCache[key]
     if hit then
         return hit[1], hit[2]
     end
 
     TextBoundsParams.Text = Text
-    TextBoundsParams.Font = Font
+    TextBoundsParams.Font = textFont
     TextBoundsParams.Size = Size
     TextBoundsParams.Width = resolvedWidth
 
@@ -3206,7 +3204,7 @@ function Library:Unload()
     end
 
     -- Clear globals
-    local env = getgenv()
+    local env = resolveGenv()
 
     table.clear(Library.Registry)
     table.clear(Library.Corners)
@@ -3627,7 +3625,7 @@ do
                     return UserInputService:IsMouseButtonPressed(KeyUtil.SpecialKeys[Key])
                         and not UserInputService:GetFocusedTextBox()
                 else
-                    return UserInputService:IsKeyDown(Enum.KeyCode[Key]) and not UserInputService:GetFocusedTextBox()
+                    return UserInputService:IsKeyDown((Enum.KeyCode :: any)[Key]) and not UserInputService:GetFocusedTextBox()
                 end
             else
                 return KeyPicker.Toggled
@@ -6396,7 +6394,7 @@ do
 
         local ownsCamera = not Info.Camera
         local Viewport = {
-            Object = ViewportObject,
+            Object = ViewportObject :: any,
             Camera = if ownsCamera then Instance.new("Camera") else Info.Camera,
             Interactive = Info.Interactive,
             AutoFocus = Info.AutoFocus,
@@ -6426,7 +6424,7 @@ do
             local ModelSize = GetModelSize(Viewport.Object)
             local MaxExtent = math.max(ModelSize.X, ModelSize.Y, ModelSize.Z)
             local CameraDistance = MaxExtent * 2
-            local ModelPosition = Viewport.Object:GetPivot().Position
+            local ModelPosition = (Viewport.Object :: any):GetPivot().Position
 
             Viewport.Camera.CFrame =
                 CFrame.new(ModelPosition + Vector3.new(0, MaxExtent / 2, CameraDistance), ModelPosition)
@@ -6515,7 +6513,7 @@ do
                 local MouseDelta = input.Position - LastMousePos
                 LastMousePos = input.Position
 
-                local Position = Viewport.Object:GetPivot().Position
+                local Position = (Viewport.Object :: any):GetPivot().Position
                 local Camera = Viewport.Camera
 
                 local RotationY = CFrame.fromAxisAngle(Vector3.new(0, 1, 0), -MouseDelta.X * 0.01)
@@ -6564,12 +6562,13 @@ do
             end
         end)
 
-        Viewport.Object.Parent = ViewportFrame
+        local initialObject: any = Viewport.Object
+        initialObject.Parent = ViewportFrame
         if Viewport.AutoFocus then
             FocusCamera()
         end
 
-        function Viewport:SetObject(Object: Instance, Clone: boolean?)
+        function Viewport:SetObject(Object: any, Clone: boolean?)
             assert(Object, "Object cannot be nil.")
 
             if Clone then
@@ -6577,11 +6576,13 @@ do
             end
 
             if Viewport.Object then
-                Viewport.Object:Destroy()
+                local existingObject: any = Viewport.Object
+                existingObject:Destroy()
             end
 
             Viewport.Object = Object
-            Viewport.Object.Parent = ViewportFrame
+            local nextObject: any = Viewport.Object
+            nextObject.Parent = ViewportFrame
 
             Groupbox:Resize()
         end
@@ -6631,7 +6632,8 @@ do
                 if Viewport.Object ~= Info.Object then
                     Viewport.Object:Destroy()
                 else
-                    Viewport.Object.Parent = nil
+                    local currentObject: any = Viewport.Object
+                    currentObject.Parent = nil
                 end
             end
             if ownsCamera and Viewport.Camera then
@@ -7326,7 +7328,7 @@ end
 -- [Notifications & Global Styling]
 function Library:SetFont(FontFace)
     if typeof(FontFace) == "EnumItem" then
-        FontFace = Font.fromEnum(FontFace)
+        FontFace = Font.fromEnum((FontFace :: any) :: Enum.Font)
     end
 
     Library.Scheme.Font = FontFace
@@ -9611,7 +9613,7 @@ function Library:CreateWindow(WindowInfo)
         math.clamp(WindowInfo.Size.Y.Offset, Library.MinSize.Y, MaxY)
     )
     if typeof(WindowInfo.Font) == "EnumItem" then
-        WindowInfo.Font = Font.fromEnum(WindowInfo.Font)
+        WindowInfo.Font = Font.fromEnum((WindowInfo.Font :: any) :: Enum.Font)
     end
     WindowInfo.CornerRadius = math.min(WindowInfo.CornerRadius, 20)
     
@@ -10555,5 +10557,5 @@ function Library:WaitForUIReady(TimeoutSeconds)
     end
 end
 
-getgenv().Library = Library
+resolveGenv().Library = Library
 return Library
