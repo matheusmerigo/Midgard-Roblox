@@ -9461,7 +9461,7 @@ function WindowBuilders.AttachDialogBuilder(Window, Refs)
             Dialog:Resize()
         end
 
-        for BIdx, BInfo in Info.FooterButtons do
+        for BIdx, BInfo in (Info.FooterButtons or {}) do
             if type(BIdx) == "number" and BInfo.Id then BIdx = BInfo.Id end
             Dialog:AddFooterButton(BIdx, BInfo)
         end
