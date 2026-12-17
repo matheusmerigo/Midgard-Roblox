@@ -248,6 +248,8 @@ local Templates = {
         TitleColor = nil,
         DescriptionColor = nil,
         Width = nil,
+        BackdropTransparency = 0.5,
+        BlurBackground = false,
         StartHidden = false,
         AutoDestroy = false,
         AutoDismiss = true,
@@ -6006,25 +6008,10 @@ do
                     Title = "",
                     Description = "",
                     Width = 320,
+                    BackdropTransparency = 0.65,
+                    BlurBackground = true,
                     StartHidden = true,
                     AutoDismiss = false,
-                    FooterButtons = {
-                        Clear = {
-                            Icon = 120673332095664,
-                            Variant = "Ghost",
-                            Order = 1,
-                            Callback = function()
-                                Dropdown:ClearSelection()
-                            end,
-                        },
-                        Confirm = {
-                            Icon = 136734716346836,
-                            Order = 2,
-                            Callback = function(Dialog)
-                                Dialog:Dismiss()
-                            end,
-                        },
-                    },
                 })
 
                 PopupSearch = New("TextBox", {
@@ -6059,6 +6046,21 @@ do
                     SortOrder = Enum.SortOrder.LayoutOrder,
                     Parent = PopupList,
                 })
+
+                local ClearButton = PopupDialog:AddButton({
+                    Text = "Clear",
+                    DoubleClick = true,
+                    Func = function()
+                        Dropdown:ClearSelection()
+                    end,
+                })
+                ClearButton:AddButton({
+                    Text = "Confirm",
+                    Func = function()
+                        PopupDialog:Dismiss()
+                    end,
+                })
+                ClearButton.Holder.LayoutOrder = 3
 
                 BuildPopupList = function()
                     if not PopupDialog or PopupDialog.Destroyed or not PopupDialog.Visible then
@@ -6106,7 +6108,7 @@ do
                             end
                         end)
                     end
-                    PopupList.Size = UDim2.new(1, 0, 0, math.clamp(VisibleCount * 24, 48, 156))
+                    PopupList.Size = UDim2.new(1, 0, 0, math.clamp(VisibleCount * 24, 48, 144))
                 end
                 PopupSearch:GetPropertyChangedSignal("Text"):Connect(BuildPopupList)
                 PopupDialog:Resize()
@@ -8850,15 +8852,29 @@ function WindowBuilders.AttachDialogBuilder(Window, Refs)
             Visible = DialogVisible,
             Parent = MainFrame,
         })
+        if Info.BlurBackground then
+            local Blur
+            local Success = pcall(function()
+                Blur = Instance.new("UIBlur")
+                Blur.Strength = Enum.UIBlurStrength.Light
+                Blur.Transparency = 0.25
+                Blur.Parent = DialogOverlay
+            end)
+            if not Success and Blur then
+                Blur:Destroy()
+            end
+        end
         if DialogVisible then
             TweenService:Create(DialogOverlay, Library.TweenInfo, {
-                BackgroundTransparency = 0.5,
+                BackgroundTransparency = Info.BackdropTransparency,
             }):Play()
         end
 
         DialogFrame = New("TextButton", {
             AnchorPoint = Vector2.new(0.5, 0.5),
-            BackgroundColor3 = "BackgroundColor",
+            BackgroundColor3 = function()
+                return Library:GetBetterColor(Library.Scheme.BackgroundColor, -1)
+            end,
             Position = UDim2.fromScale(0.5, 0.5),
             Size = UDim2.fromOffset(Info.Width or 300, 0),
             AutomaticSize = Enum.AutomaticSize.Y,
@@ -9133,7 +9149,7 @@ function WindowBuilders.AttachDialogBuilder(Window, Refs)
             DialogScale.Scale = Library.DPIScale * 0.95
 
             TweenService:Create(DialogOverlay, Library.TweenInfo, {
-                BackgroundTransparency = 0.5,
+                BackgroundTransparency = Info.BackdropTransparency,
             }):Play()
             TweenService:Create(DialogScale, Library.TweenInfo, {
                 Scale = Library.DPIScale
