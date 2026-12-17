@@ -32,7 +32,6 @@ local Labels = {}
 local Buttons = {}
 local Toggles = {}
 local Options = {}
-local Tooltips = {}
 
 -- [Library Core & State]
 local Library = {
@@ -301,13 +300,9 @@ local Templates = {
     Slider = {
         Text = "Slider",
         Default = 0,
-        Min = 0,
-        Max = 100,
-        Rounding = 0,
 
         Prefix = "[",
         Suffix = "]",
-        HideMax = true,
 
         Callback = function() end,
         Changed = function() end,
@@ -318,14 +313,13 @@ local Templates = {
     },
     Dropdown = {
         Values = {},
-        DisabledValues = {},
         Multi = false,
+        Variant = "Inline",
         MaxVisibleDropdownItems = 5,
 
         Callback = function() end,
         Changed = function() end,
 
-        Disabled = false,
         Visible = true,
     },
     Viewport = {
@@ -363,8 +357,8 @@ local Templates = {
     },
 
     -- Addons
-    KeyPicker = {
-        Text = "KeyPicker",
+    Keybind = {
+        Text = "Keybind",
 
         Default = "None",
         DefaultModifiers = {},
@@ -2196,10 +2190,6 @@ function Library:DestroyComponent(component)
         Library:SafeCallback(component._DestroyExtra, component)
     end
 
-    if component.TooltipTable and type(component.TooltipTable.Destroy) == "function" then
-        component.TooltipTable:Destroy()
-    end
-
     if component.Menu and type(component.Menu.Destroy) == "function" then
         component.Menu:Destroy()
     end
@@ -2336,7 +2326,7 @@ function Library:CloseTransientElements()
             return
         end
 
-        if (Option.Type == "Dropdown" or Option.Type == "KeyPicker") and Option.Menu and type(Option.Menu.Close) == "function" then
+        if (Option.Type == "Dropdown" or Option.Type == "Keybind") and Option.Menu and type(Option.Menu.Close) == "function" then
             Option.Menu:Close()
         end
     end)
@@ -2452,7 +2442,7 @@ function Library:NormalizeToggleKeybind(Binding)
         return Binding
     end
 
-    if bindingType == "table" and Binding.Type == "KeyPicker" then
+    if bindingType == "table" and Binding.Type == "Keybind" then
         return Binding
     end
 
@@ -2977,126 +2967,6 @@ Library:GiveSignal(UserInputService.InputBegan:Connect(function(Input: InputObje
     end
 end))
 
--- Tooltip
-local TooltipLabel = New("TextLabel", {
-    AutomaticSize = Enum.AutomaticSize.Y,
-    BackgroundColor3 = "BackgroundColor",
-    TextSize = 14,
-    TextWrapped = true,
-    Visible = false,
-    ZIndex = 20,
-    Parent = ScreenGui,
-})
-New("UIPadding", {
-    PaddingBottom = UDim.new(0, 2),
-    PaddingLeft = UDim.new(0, 4),
-    PaddingRight = UDim.new(0, 4),
-    PaddingTop = UDim.new(0, 2),
-    Parent = TooltipLabel,
-})
-AddScale(TooltipLabel)
-Library:AddOutline(TooltipLabel)
-AddCorner(TooltipLabel, Library.CornerRadius / 2)
-Library:GiveSignal(TooltipLabel:GetPropertyChangedSignal("AbsolutePosition"):Connect(function()
-    if Library.Unloaded then
-        return
-    end
-
-    local X, _ = Library:GetTextBounds(
-        TooltipLabel.Text,
-        TooltipLabel.FontFace,
-        TooltipLabel.TextSize,
-        (workspace.CurrentCamera.ViewportSize.X - TooltipLabel.AbsolutePosition.X - 8) / Library.DPIScale
-    )
-
-    TooltipLabel.Size = UDim2.fromOffset(X + 8, 0)
-end))
-
-local CurrentHoverInstance
-function Library:AddTooltip(InfoStr: string, DisabledInfoStr: string, HoverInstance: GuiObject)
-    local TooltipTable = {
-        Disabled = false,
-        Signals = {},
-    }
-
-    local function DoHover()
-        local ActiveDialog = Library:GetActiveDialog()
-        if
-            CurrentHoverInstance == HoverInstance
-            or ActiveDialog
-            or (CurrentMenu and Library:MouseIsOverFrame(CurrentMenu.Menu, Mouse))
-            or (TooltipTable.Disabled and typeof(DisabledInfoStr) ~= "string")
-            or (not TooltipTable.Disabled and typeof(InfoStr) ~= "string")
-        then
-            return
-        end
-        CurrentHoverInstance = HoverInstance
-
-        TooltipLabel.Text = TooltipTable.Disabled and DisabledInfoStr or InfoStr
-        TooltipLabel.Visible = true
-
-        while
-            Library.Toggled
-            and not Library.Unloaded
-            and not Library:GetActiveDialog()
-            and Library:MouseIsOverFrame(HoverInstance, Mouse)
-            and not (CurrentMenu and Library:MouseIsOverFrame(CurrentMenu.Menu, Mouse))
-        do
-            TooltipLabel.Position = UDim2.fromOffset(
-                Mouse.X + 14,
-                Mouse.Y + 12
-            )
-
-            task.wait()
-        end
-
-        TooltipLabel.Visible = false
-        CurrentHoverInstance = nil
-    end
-
-    local function GiveSignal(Connection: RBXScriptConnection | RBXScriptSignal)
-        local ConnectionType = typeof(Connection)
-        if Connection and (ConnectionType == "RBXScriptConnection" or ConnectionType == "RBXScriptSignal") then
-            table.insert(TooltipTable.Signals, Connection)
-        end
-
-        return Connection
-    end
-
-    GiveSignal(HoverInstance.MouseEnter:Connect(DoHover))
-    GiveSignal(HoverInstance.MouseMoved:Connect(DoHover))
-    GiveSignal(HoverInstance.MouseLeave:Connect(function()
-        if CurrentHoverInstance ~= HoverInstance then
-            return
-        end
-
-        TooltipLabel.Visible = false
-        CurrentHoverInstance = nil
-    end))
-
-    function TooltipTable:Destroy()
-        for Index = #TooltipTable.Signals, 1, -1 do
-            local Connection = table.remove(TooltipTable.Signals, Index)
-            if Connection and Connection.Connected then
-                Connection:Disconnect()
-            end
-        end
-
-        if CurrentHoverInstance == HoverInstance then
-            if TooltipLabel then
-                TooltipLabel.Visible = false
-            end
-
-            CurrentHoverInstance = nil
-        end
-
-        Library:RemoveArrayItem(Tooltips, TooltipTable)
-    end
-
-    table.insert(Tooltips, TooltipTable)
-    return TooltipTable
-end
-
 function Library:OnUnload(Callback)
     assert(typeof(Callback) == "function", "Expected function for OnUnload callback")
 
@@ -3147,15 +3017,6 @@ function Library:Unload()
     for _, Callback in Library.UnloadSignals do
         Library:SafeCallback(Callback)
     end
-
-    for _, Tooltip in Tooltips do
-        for _, Signal in Tooltip.Signals do
-            if Signal and Signal.Connected then
-                Signal:Disconnect()
-            end
-        end
-    end
-    table.clear(Tooltips)
 
     local screenGui = Library.ScreenGui
     if screenGui then
@@ -3212,7 +3073,6 @@ function Library:Unload()
     table.clear(BoundsCache)
     BoundsCount = 0
 
-    CurrentHoverInstance = nil
     Library.ActiveDialog = nil
     Library.ActiveWindow = nil
     Library.ActiveTab = nil
@@ -3365,13 +3225,13 @@ local BaseAddons = {}
 do
     local Funcs = {}
 
-    function Funcs:AddKeyPicker(Idx, Info)
-        Info = Library:Validate(Info, Templates.KeyPicker)
+    function Funcs:AddKeybind(Idx, Info)
+        Info = Library:Validate(Info, Templates.Keybind)
 
         local ParentObj = self
         local ToggleLabel = ParentObj.TextLabel
 
-        local KeyPicker = {
+        local Keybind = {
             Text = Info.Text,
             Value = Info.Default, -- Key
             Default = Info.Default,
@@ -3394,33 +3254,33 @@ do
             Clicked = Info.Clicked,
             ClickedCallbacks = Library:CreateListenerList(Info.Clicked),
 
-            Type = "KeyPicker",
+            Type = "Keybind",
             Idx = Idx,
         }
 
-        if KeyPicker.Mode == "Press" then
-            assert(ParentObj.Type == "Label", "KeyPicker with the mode 'Press' can be only applied on Labels.")
+        if Keybind.Mode == "Press" then
+            assert(ParentObj.Type == "Label", "Keybind with the mode 'Press' can be only applied on Labels.")
 
-            KeyPicker.SyncToggleState = false
+            Keybind.SyncToggleState = false
             Info.Modes = { "Press" }
         end
 
-        if KeyPicker.SyncToggleState then
+        if Keybind.SyncToggleState then
             Info.Modes = { "Toggle", "Hold" }
 
-            if not table.find(Info.Modes, KeyPicker.Mode) then
-                KeyPicker.Mode = "Toggle"
+            if not table.find(Info.Modes, Keybind.Mode) then
+                Keybind.Mode = "Toggle"
             end
         end
 
         local Picking = false
 
-        KeyPicker.Modifiers = KeyUtil.VerifyModifiers(KeyPicker.Modifiers)
+        Keybind.Modifiers = KeyUtil.VerifyModifiers(Keybind.Modifiers)
 
         local Picker = New("TextButton", {
             BackgroundColor3 = "MainColor",
             Size = UDim2.fromOffset(18, 18),
-            Text = KeyPicker.Value,
+            Text = Keybind.Value,
             TextSize = 14,
             Visible = not Library.IsMobile,
             Parent = ToggleLabel,
@@ -3430,7 +3290,7 @@ do
 
         AddCorner(Picker, Library.CornerRadius / 2)
 
-        local KeybindsToggle = { Normal = KeyPicker.Mode ~= "Toggle" }
+        local KeybindsToggle = { Normal = Keybind.Mode ~= "Toggle" }
         do
             local Holder = New("TextButton", {
                 BackgroundTransparency = 1,
@@ -3493,14 +3353,14 @@ do
                 Checkbox.Visible = not Normal
             end
 
-            KeyPicker.DoClick = function(...) end --// make luau lsp shut up
+            Keybind.DoClick = function(...) end --// make luau lsp shut up
             Holder.MouseButton1Click:Connect(function()
                 if KeybindsToggle.Normal then
                     return
                 end
 
-                KeyPicker.Toggled = not KeyPicker.Toggled
-                KeyPicker:DoClick()
+                Keybind.Toggled = not Keybind.Toggled
+                Keybind:DoClick()
             end)
 
             KeybindsToggle.Holder = Holder
@@ -3511,7 +3371,7 @@ do
         local MenuTable = Library:AddContextMenu(Picker, UDim2.fromOffset(62, 0), function()
             return { Picker.AbsoluteSize.X + 1.5, 0.5 }
         end, 1, nil, true)
-        KeyPicker.Menu = MenuTable
+        Keybind.Menu = MenuTable
 
         local ModeButtons = {}
         for _, Mode in Info.Modes do
@@ -3532,7 +3392,7 @@ do
                     Button:Deselect()
                 end
 
-                KeyPicker.Mode = Mode
+                Keybind.Mode = Mode
 
                 Button.BackgroundTransparency = 0
                 Button.TextTransparency = 0
@@ -3541,7 +3401,7 @@ do
             end
 
             function ModeButton:Deselect()
-                KeyPicker.Mode = nil
+                Keybind.Mode = nil
 
                 Button.BackgroundTransparency = 1
                 Button.TextTransparency = 0.5
@@ -3551,30 +3411,30 @@ do
                 ModeButton:Select()
             end)
 
-            if KeyPicker.Mode == Mode then
+            if Keybind.Mode == Mode then
                 ModeButton:Select()
             end
 
             ModeButtons[Mode] = ModeButton
         end
 
-        function KeyPicker:Display(PickerText)
+        function Keybind:Display(PickerText)
             if Library.Unloaded then
                 return
             end
 
             local X, Y = Library:GetTextBounds(
-                PickerText or KeyPicker.DisplayValue,
+                PickerText or Keybind.DisplayValue,
                 Picker.FontFace,
                 Picker.TextSize,
                 ToggleLabel.AbsoluteSize.X
             )
-            Picker.Text = PickerText or KeyPicker.DisplayValue
+            Picker.Text = PickerText or Keybind.DisplayValue
             Picker.Size = UDim2.fromOffset((X + 9), (Y + 4))
         end
 
-        function KeyPicker:Update()
-            KeyPicker:Display()
+        function Keybind:Update()
+            Keybind:Display()
 
             if Library.IsMobile then
                 KeybindsToggle:SetVisibility(false)
@@ -3585,15 +3445,15 @@ do
                 return
             end
 
-            if KeyPicker.Mode == "Toggle" and ParentObj.Type == "Toggle" and ParentObj.Disabled then
+            if Keybind.Mode == "Toggle" and ParentObj.Type == "Toggle" and ParentObj.Disabled then
                 KeybindsToggle:SetVisibility(false)
                 return
             end
 
-            local State = KeyPicker:GetState()
-            local ShowToggle = Library.ShowToggleFrameInKeybinds and KeyPicker.Mode == "Toggle"
+            local State = Keybind:GetState()
+            local ShowToggle = Library.ShowToggleFrameInKeybinds and Keybind.Mode == "Toggle"
 
-            if KeyPicker.SyncToggleState and ParentObj.Value ~= State then
+            if Keybind.SyncToggleState and ParentObj.Value ~= State then
                 ParentObj:SetValue(State)
             end
 
@@ -3603,21 +3463,21 @@ do
                 KeybindsToggle:SetNormal(true)
             end
 
-            KeybindsToggle:SetText(("[%s] %s"):format(KeyPicker.DisplayValue, KeyPicker.Text))
+            KeybindsToggle:SetText(("[%s] %s"):format(Keybind.DisplayValue, Keybind.Text))
             KeybindsToggle:SetVisibility(true)
             KeybindsToggle:Display(State)
         end
 
-        function KeyPicker:GetState()
-            if KeyPicker.Mode == "Always" then
+        function Keybind:GetState()
+            if Keybind.Mode == "Always" then
                 return true
-            elseif KeyPicker.Mode == "Hold" then
-                local Key = KeyPicker.Value
+            elseif Keybind.Mode == "Hold" then
+                local Key = Keybind.Value
                 if Key == "None" then
                     return false
                 end
 
-                if not KeyUtil.AreModifiersHeld(KeyPicker.Modifiers) then
+                if not KeyUtil.AreModifiersHeld(Keybind.Modifiers) then
                     return false
                 end
 
@@ -3628,34 +3488,34 @@ do
                     return UserInputService:IsKeyDown((Enum.KeyCode :: any)[Key]) and not UserInputService:GetFocusedTextBox()
                 end
             else
-                return KeyPicker.Toggled
+                return Keybind.Toggled
             end
         end
 
-        function KeyPicker:OnChanged(Func)
-            KeyPicker.Changed = Func
-            return Library:AddListener(KeyPicker.ChangedCallbacks, Func)
+        function Keybind:OnChanged(Func)
+            Keybind.Changed = Func
+            return Library:AddListener(Keybind.ChangedCallbacks, Func)
         end
 
-        function KeyPicker:OnClick(Func)
-            KeyPicker.Clicked = Func
-            return Library:AddListener(KeyPicker.ClickedCallbacks, Func)
+        function Keybind:OnClick(Func)
+            Keybind.Clicked = Func
+            return Library:AddListener(Keybind.ClickedCallbacks, Func)
         end
 
-        function KeyPicker:DoClick()
-            if KeyPicker.Mode == "Press" then
-                if KeyPicker.Toggled and Info.WaitForCallback == true then
+        function Keybind:DoClick()
+            if Keybind.Mode == "Press" then
+                if Keybind.Toggled and Info.WaitForCallback == true then
                     return
                 end
 
-                KeyPicker.Toggled = true
+                Keybind.Toggled = true
             end
 
-            Library:SafeCallback(KeyPicker.Callback, KeyPicker.Toggled)
-            Library:DispatchListeners(KeyPicker.ClickedCallbacks, KeyPicker.Toggled)
+            Library:SafeCallback(Keybind.Callback, Keybind.Toggled)
+            Library:DispatchListeners(Keybind.ClickedCallbacks, Keybind.Toggled)
 
-            if KeyPicker.Mode == "Press" then
-                KeyPicker.Toggled = false
+            if Keybind.Mode == "Press" then
+                Keybind.Toggled = false
             end
         end
 
@@ -3663,7 +3523,7 @@ do
             return Enum.KeyCode[key]
         end
 
-        function KeyPicker:SetValue(Data)
+        function Keybind:SetValue(Data)
             local Key, Mode, Modifiers = Data[1], Data[2], Data[3]
             local IsKeyValid = true
             local KeyCode = nil
@@ -3683,34 +3543,34 @@ do
             end
 
             if Key == nil then
-                KeyPicker.Value = "None"
+                Keybind.Value = "None"
             elseif IsKeyValid then
-                KeyPicker.Value = Key
+                Keybind.Value = Key
             else
-                KeyPicker.Value = "Unknown"
+                Keybind.Value = "Unknown"
             end
 
-            KeyPicker.Modifiers =
-                KeyUtil.VerifyModifiers(if typeof(Modifiers) == "table" then Modifiers else KeyPicker.Modifiers)
-            KeyPicker.DisplayValue = if next(KeyPicker.Modifiers) ~= nil
-                then (table.concat(KeyPicker.Modifiers, " + ") .. " + " .. KeyPicker.Value)
-                else KeyPicker.Value
+            Keybind.Modifiers =
+                KeyUtil.VerifyModifiers(if typeof(Modifiers) == "table" then Modifiers else Keybind.Modifiers)
+            Keybind.DisplayValue = if next(Keybind.Modifiers) ~= nil
+                then (table.concat(Keybind.Modifiers, " + ") .. " + " .. Keybind.Value)
+                else Keybind.Value
 
             if ModeButtons[Mode] then
                 ModeButtons[Mode]:Select()
             end
 
-            local NewModifiers = KeyUtil.ConvertToInputModifiers(KeyPicker.Modifiers)
-            Library:SafeCallback(KeyPicker.ChangedCallback, KeyCode, NewModifiers)
-            Library:DispatchListeners(KeyPicker.ChangedCallbacks, KeyCode, NewModifiers)
+            local NewModifiers = KeyUtil.ConvertToInputModifiers(Keybind.Modifiers)
+            Library:SafeCallback(Keybind.ChangedCallback, KeyCode, NewModifiers)
+            Library:DispatchListeners(Keybind.ChangedCallbacks, KeyCode, NewModifiers)
 
-            KeyPicker:Update()
-            Library:EmitOptionChanged(KeyPicker.Idx, KeyPicker.Value)
+            Keybind:Update()
+            Library:EmitOptionChanged(Keybind.Idx, Keybind.Value)
         end
 
-        function KeyPicker:SetText(Text)
+        function Keybind:SetText(Text)
             KeybindsToggle:SetText(Text)
-            KeyPicker:Update()
+            Keybind:Update()
         end
 
         Picker.MouseButton1Click:Connect(function()
@@ -3751,19 +3611,19 @@ do
 
                 if KeyName then
                     if IsMod then
-                        if KeyPicker.WhitelistedModifiers and #KeyPicker.WhitelistedModifiers > 0 and not table.find(KeyPicker.WhitelistedModifiers, KeyName) then
+                        if Keybind.WhitelistedModifiers and #Keybind.WhitelistedModifiers > 0 and not table.find(Keybind.WhitelistedModifiers, KeyName) then
                             return GetInput()
                         end
 
-                        if KeyPicker.BlacklistedModifiers and table.find(KeyPicker.BlacklistedModifiers, KeyName) then
+                        if Keybind.BlacklistedModifiers and table.find(Keybind.BlacklistedModifiers, KeyName) then
                             return GetInput()
                         end
                     else
-                        if KeyPicker.Whitelisted and #KeyPicker.Whitelisted > 0 and not table.find(KeyPicker.Whitelisted, KeyName) then
+                        if Keybind.Whitelisted and #Keybind.Whitelisted > 0 and not table.find(Keybind.Whitelisted, KeyName) then
                             return GetInput()
                         end
 
-                        if KeyPicker.Blacklisted and table.find(KeyPicker.Blacklisted, KeyName) then
+                        if Keybind.Blacklisted and table.find(Keybind.Blacklisted, KeyName) then
                             return GetInput()
                         end
                     end
@@ -3777,7 +3637,7 @@ do
             -- Wait input
             if GetInput() then
                 Picking = false
-                KeyPicker:Update()
+                Keybind:Update()
                 return
             end
 
@@ -3794,7 +3654,7 @@ do
                             -- Add modifier
                             if not table.find(ActiveModifiers, KeyUtil.ModifiersInput[Input.KeyCode]) then
                                 ActiveModifiers[#ActiveModifiers + 1] = KeyUtil.ModifiersInput[Input.KeyCode]
-                                KeyPicker:Display(table.concat(ActiveModifiers, " + ") .. " + ...")
+                                Keybind:Display(table.concat(ActiveModifiers, " + ") .. " + ...")
                             end
 
                             -- Wait next
@@ -3822,7 +3682,7 @@ do
 
                 if StopLoop then
                     Picking = false
-                    KeyPicker:Update()
+                    Keybind:Update()
                     return
                 end
             end
@@ -3836,8 +3696,8 @@ do
 
             ActiveModifiers = if Input.KeyCode == Enum.KeyCode.Escape or Key == "Unknown" then {} else ActiveModifiers
 
-            KeyPicker.Toggled = false
-            KeyPicker:SetValue({ Key, KeyPicker.Mode, ActiveModifiers })
+            Keybind.Toggled = false
+            Keybind:SetValue({ Key, Keybind.Mode, ActiveModifiers })
 
             repeat
                 task.wait()
@@ -3846,24 +3706,24 @@ do
         end)
         Picker.MouseButton2Click:Connect(MenuTable.Toggle)
 
-        local keyPickerGroup = "KeyPicker:" .. tostring(Idx)
-        Library:ConnectSignalGroup(keyPickerGroup, UserInputService.InputBegan, function(Input: InputObject)
+        local keybindGroup = "Keybind:" .. tostring(Idx)
+        Library:ConnectSignalGroup(keybindGroup, UserInputService.InputBegan, function(Input: InputObject)
             if Library.Unloaded then
                 return
             end
 
             if
-                KeyPicker.Mode == "Always"
-                or KeyPicker.Value == "Unknown"
-                or KeyPicker.Value == "None"
+                Keybind.Mode == "Always"
+                or Keybind.Value == "Unknown"
+                or Keybind.Value == "None"
                 or Picking
                 or UserInputService:GetFocusedTextBox()
             then
                 return
             end
 
-            local Key = KeyPicker.Value
-            local HoldingModifiers = KeyUtil.AreModifiersHeld(KeyPicker.Modifiers)
+            local Key = Keybind.Value
+            local HoldingModifiers = KeyUtil.AreModifiersHeld(Keybind.Modifiers)
             local HoldingKey = false
 
             if
@@ -3877,57 +3737,57 @@ do
                 HoldingKey = true
             end
 
-            if KeyPicker.Mode == "Toggle" then
+            if Keybind.Mode == "Toggle" then
                 if HoldingKey then
-                    KeyPicker.Toggled = not KeyPicker.Toggled
-                    KeyPicker:DoClick()
+                    Keybind.Toggled = not Keybind.Toggled
+                    Keybind:DoClick()
                 end
-            elseif KeyPicker.Mode == "Press" then
+            elseif Keybind.Mode == "Press" then
                 if HoldingKey then
-                    KeyPicker:DoClick()
+                    Keybind:DoClick()
                 end
             end
 
-            KeyPicker:Update()
+            Keybind:Update()
         end)
 
-        Library:ConnectSignalGroup(keyPickerGroup, UserInputService.InputEnded, function()
+        Library:ConnectSignalGroup(keybindGroup, UserInputService.InputEnded, function()
             if Library.Unloaded then
                 return
             end
 
             if
-                KeyPicker.Value == "Unknown"
-                or KeyPicker.Value == "None"
+                Keybind.Value == "Unknown"
+                or Keybind.Value == "None"
                 or Picking
                 or UserInputService:GetFocusedTextBox()
             then
                 return
             end
 
-            KeyPicker:Update()
+            Keybind:Update()
         end)
 
-        KeyPicker:Update()
+        Keybind:Update()
 
         if ParentObj.Addons then
-            table.insert(ParentObj.Addons, KeyPicker)
+            table.insert(ParentObj.Addons, Keybind)
         end
 
-        KeyPicker.DefaultModifiers = table.clone(KeyPicker.Modifiers or {})
-        KeyPicker.Holder = Picker
-        KeyPicker._DestroyExtra = function()
-            Library:DisconnectSignalGroup(keyPickerGroup)
+        Keybind.DefaultModifiers = table.clone(Keybind.Modifiers or {})
+        Keybind.Holder = Picker
+        Keybind._DestroyExtra = function()
+            Library:DisconnectSignalGroup(keybindGroup)
             if ParentObj.Addons then
-                Library:RemoveArrayItem(ParentObj.Addons, KeyPicker)
+                Library:RemoveArrayItem(ParentObj.Addons, Keybind)
             end
             if KeybindsToggle and KeybindsToggle.Holder and KeybindsToggle.Holder.Parent then
                 KeybindsToggle.Holder:Destroy()
             end
         end
-        Library:BindComponentLifecycle(KeyPicker, nil, Options, Idx)
+        Library:BindComponentLifecycle(Keybind, nil, Options, Idx)
 
-        Options[Idx] = KeyPicker
+        Options[Idx] = Keybind
 
         return self
     end
@@ -4605,9 +4465,6 @@ do
                 Info.Func = Params.Func or Params.Callback or function() end
                 Info.DoubleClick = Params.DoubleClick
 
-                Info.Tooltip = Params.Tooltip
-                Info.DisabledTooltip = Params.DisabledTooltip
-
                 Info.Risky = Params.Risky or false
                 Info.Disabled = Params.Disabled or false
                 Info.Visible = Params.Visible ~= false
@@ -4616,9 +4473,6 @@ do
                 Info.Text = First or ""
                 Info.Func = Second or function() end
                 Info.DoubleClick = false
-
-                Info.Tooltip = nil
-                Info.DisabledTooltip = nil
 
                 Info.Risky = false
                 Info.Disabled = false
@@ -4637,10 +4491,6 @@ do
             Text = Info.Text,
             Func = Info.Func,
             DoubleClick = Info.DoubleClick,
-
-            Tooltip = Info.Tooltip,
-            DisabledTooltip = Info.DisabledTooltip,
-            TooltipTable = nil,
 
             Risky = Info.Risky,
             Disabled = Info.Disabled,
@@ -4759,10 +4609,6 @@ do
             function Target:SetDisabled(Disabled: boolean)
                 Target.Disabled = Disabled
 
-                if Target.TooltipTable then
-                    Target.TooltipTable.Disabled = Target.Disabled
-                end
-
                 Target.Base.Active = not Target.Disabled
                 Target:UpdateColors()
             end
@@ -4775,11 +4621,6 @@ do
             function Target:SetText(Text: string)
                 Target.Text = Text
                 Target.Base.Text = Text
-            end
-
-            if typeof(Target.Tooltip) == "string" or typeof(Target.DisabledTooltip) == "string" then
-                Target.TooltipTable = Library:AddTooltip(Target.Tooltip, Target.DisabledTooltip, Target.Base)
-                Target.TooltipTable.Disabled = Target.Disabled
             end
 
             if Target.Risky then
@@ -4801,10 +4642,6 @@ do
                 Text = Info.Text,
                 Func = Info.Func,
                 DoubleClick = Info.DoubleClick,
-
-                Tooltip = Info.Tooltip,
-                DisabledTooltip = Info.DisabledTooltip,
-                TooltipTable = nil,
 
                 Risky = Info.Risky,
                 Disabled = Info.Disabled,
@@ -4832,11 +4669,6 @@ do
 
         Button.Holder = Holder
         table.insert(Groupbox.Elements, Button)
-        Button._DestroyExtra = function()
-            if Button.SubButton and Button.SubButton.TooltipTable and type(Button.SubButton.TooltipTable.Destroy) == "function" then
-                Button.SubButton.TooltipTable:Destroy()
-            end
-        end
         Library:BindComponentLifecycle(Button, Groupbox, Info.Idx and Buttons or nil, Info.Idx)
 
         if Info.Idx then
@@ -4859,10 +4691,6 @@ do
             Default = Info.Default,
             InteractionCooldown = tonumber(Info.InteractionCooldown),
             LastUserInteractionTick = 0,
-
-            Tooltip = Info.Tooltip,
-            DisabledTooltip = Info.DisabledTooltip,
-            TooltipTable = nil,
 
             Callback = Info.Callback,
             Changed = Info.Changed,
@@ -5054,7 +4882,7 @@ do
             Toggle:Display()
 
             for _, Addon in Toggle.Addons do
-                if Addon.Type == "KeyPicker" and Addon.SyncToggleState then
+                if Addon.Type == "Keybind" and Addon.SyncToggleState then
                     Addon.Toggled = Toggle.Value
                     Addon:Update()
                 end
@@ -5070,12 +4898,8 @@ do
         function Toggle:SetDisabled(Disabled: boolean)
             Toggle.Disabled = Disabled
 
-            if Toggle.TooltipTable then
-                Toggle.TooltipTable.Disabled = Toggle.Disabled
-            end
-
             for _, Addon in Toggle.Addons do
-                if Addon.Type == "KeyPicker" and Addon.SyncToggleState then
+                if Addon.Type == "Keybind" and Addon.SyncToggleState then
                     Addon:Update()
                 end
             end
@@ -5116,11 +4940,6 @@ do
 
             Toggle:SetValue(not Toggle.Value)
         end)
-
-        if typeof(Toggle.Tooltip) == "string" or typeof(Toggle.DisabledTooltip) == "string" then
-            Toggle.TooltipTable = Library:AddTooltip(Toggle.Tooltip, Toggle.DisabledTooltip, Button)
-            Toggle.TooltipTable.Disabled = Toggle.Disabled
-        end
 
         if Toggle.Risky then
             Label.TextColor3 = Library.Scheme.RedColor
@@ -5173,10 +4992,6 @@ do
             TextXAlignment = Info.TextXAlignment,
             AllowEmpty = Info.AllowEmpty,
             EmptyReset = Info.EmptyReset,
-
-            Tooltip = Info.Tooltip,
-            DisabledTooltip = Info.DisabledTooltip,
-            TooltipTable = nil,
 
             Callback = Info.Callback,
             Changed = Info.Changed,
@@ -5314,10 +5129,6 @@ do
         function Input:SetDisabled(Disabled: boolean)
             Input.Disabled = Disabled
 
-            if Input.TooltipTable then
-                Input.TooltipTable.Disabled = Input.Disabled
-            end
-
             Box.ClearTextOnFocus = not Input.Disabled and Input.ClearTextOnFocus
             Box.TextEditable = not Input.Disabled
             Input:UpdateColors()
@@ -5376,11 +5187,6 @@ do
             end)
         end
 
-        if typeof(Input.Tooltip) == "string" or typeof(Input.DisabledTooltip) == "string" then
-            Input.TooltipTable = Library:AddTooltip(Input.Tooltip, Input.DisabledTooltip, Box)
-            Input.TooltipTable.Disabled = Input.Disabled
-        end
-
         Input:RefreshLayout()
 
         Input.Holder = Holder
@@ -5399,6 +5205,14 @@ do
 
     function Funcs:AddSlider(Idx, Info)
         Info = Library:Validate(Info, Templates.Slider)
+        local Limits = Info.Limits or { 0, 100 }
+        assert(
+            typeof(Limits) == "table"
+                and typeof(Limits[1]) == "number"
+                and typeof(Limits[2]) == "number"
+                and Limits[1] < Limits[2],
+            "Slider Limits must be { min, max } with min < max."
+        )
 
         local Groupbox = self
         local Container = Groupbox.Container
@@ -5408,20 +5222,12 @@ do
             Value = Info.Default,
             Default = Info.Default,
 
-            Min = Info.Min,
-            Max = Info.Max,
+            Min = Limits[1],
+            Max = Limits[2],
 
             Prefix = Info.Prefix,
             Suffix = Info.Suffix,
-            HideMax = Info.HideMax,
-            Compact = Info.Compact,
-            Rounding = Info.Rounding,
-            -- Integer step
-            Increment = Info.Increment ~= nil and Info.Increment or (Info.Rounding == 0 and 1 or nil),
-
-            Tooltip = Info.Tooltip,
-            DisabledTooltip = Info.DisabledTooltip,
-            TooltipTable = nil,
+            Increment = Info.Increment ~= nil and Info.Increment or 1,
 
             Callback = Info.Callback,
             Changed = Info.Changed,
@@ -5437,22 +5243,10 @@ do
 
         local Holder = New("Frame", {
             BackgroundTransparency = 1,
-            Size = UDim2.new(1, 0, 0, Info.Compact and 15 or 33),
+            Size = UDim2.new(1, 0, 0, 15),
             Visible = Slider.Visible,
             Parent = Container,
         })
-
-        local SliderLabel
-        if not Info.Compact then
-            SliderLabel = New("TextLabel", {
-                BackgroundTransparency = 1,
-                Size = UDim2.new(1, 0, 0, 14),
-                Text = Slider.Text,
-                TextSize = 14,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                Parent = Holder,
-            })
-        end
 
         local Bar = New("TextButton", {
             Active = not Slider.Disabled,
@@ -5496,9 +5290,6 @@ do
                 return
             end
 
-            if SliderLabel then
-                SliderLabel.TextTransparency = Slider.Disabled and 0.8 or 0
-            end
             DisplayLabel.TextTransparency = Slider.Disabled and 0.8 or 0
 
             Fill.BackgroundColor3 = Slider.Disabled and Library.Scheme.OutlineColor or Library.Scheme.SliderColor
@@ -5519,24 +5310,8 @@ do
                 DisplayLabel.Text = tostring(CustomDisplayText)
             else
                 local DisplayValue = Helpers.FormatSliderDisplayValue(Slider.Value)
-                local DisplayMax = Helpers.FormatSliderDisplayValue(Slider.Max)
-
-                if Info.Compact then
-                    DisplayLabel.Text =
-                        string.format("%s %s%s%s", Slider.Text, Slider.Prefix, DisplayValue, Slider.Suffix)
-                elseif Slider.HideMax then
-                    DisplayLabel.Text = string.format("%s%s%s", Slider.Prefix, DisplayValue, Slider.Suffix)
-                else
-                    DisplayLabel.Text = string.format(
-                        "%s%s%s/%s%s%s",
-                        Slider.Prefix,
-                        DisplayValue,
-                        Slider.Suffix,
-                        Slider.Prefix,
-                        DisplayMax,
-                        Slider.Suffix
-                    )
-                end
+                DisplayLabel.Text =
+                    string.format("%s %s%s%s", Slider.Text, Slider.Prefix, DisplayValue, Slider.Suffix)
             end
 
             local X = (Slider.Max > Slider.Min) and (Slider.Value - Slider.Min) / (Slider.Max - Slider.Min) or 0
@@ -5585,11 +5360,6 @@ do
                 Num = math.clamp(Num, Slider.Min, Slider.Max)
             end
 
-            if Slider.Rounding and Slider.Rounding > 0 then
-                local p = 10 ^ Slider.Rounding
-                Num = math.round(Num * p) / p
-            end
-
             if Num == Slider.Value then
                 return
             end
@@ -5606,10 +5376,6 @@ do
         function Slider:SetDisabled(Disabled: boolean)
             Slider.Disabled = Disabled
 
-            if Slider.TooltipTable then
-                Slider.TooltipTable.Disabled = Slider.Disabled
-            end
-
             Bar.Active = not Slider.Disabled
             Slider:UpdateColors()
         end
@@ -5621,10 +5387,6 @@ do
 
         function Slider:SetText(Text: string)
             Slider.Text = Text
-            if SliderLabel then
-                SliderLabel.Text = Text
-                return
-            end
             Slider:Display()
         end
 
@@ -5681,11 +5443,6 @@ do
             end
         end)
 
-        if typeof(Slider.Tooltip) == "string" or typeof(Slider.DisabledTooltip) == "string" then
-            Slider.TooltipTable = Library:AddTooltip(Slider.Tooltip, Slider.DisabledTooltip, Bar)
-            Slider.TooltipTable.Disabled = Slider.Disabled
-        end
-
         Slider:UpdateColors()
         Slider:Display()
         Groupbox:Resize()
@@ -5701,16 +5458,15 @@ do
 
     function Funcs:AddDropdown(Idx, Info)
         Info = Library:Validate(Info, Templates.Dropdown)
+        assert(Info.Variant == "Inline" or Info.Variant == "Popup", "Dropdown Variant must be 'Inline' or 'Popup'.")
 
         local Groupbox = self
         local Container = Groupbox.Container
 
         if Info.SpecialType == "Player" then
             Info.Values = Helpers.GetPlayers(Info.ExcludeLocalPlayer)
-            Info.AllowNull = true
         elseif Info.SpecialType == "Team" then
             Info.Values = Helpers.GetTeams()
-            Info.AllowNull = true
         end
 
         local Dropdown = {
@@ -5718,22 +5474,17 @@ do
             Value = Info.Multi and {} or nil,
             Default = Info.Default,
             Values = Info.Values,
-            DisabledValues = Info.DisabledValues,
             Multi = Info.Multi,
+            Variant = Info.Variant,
             PendingValue = nil,
 
             SpecialType = Info.SpecialType,
             ExcludeLocalPlayer = Info.ExcludeLocalPlayer,
 
-            Tooltip = Info.Tooltip,
-            DisabledTooltip = Info.DisabledTooltip,
-            TooltipTable = nil,
-
             Callback = Info.Callback,
             Changed = Info.Changed,
             ChangedCallbacks = Library:CreateListenerList(Info.Changed),
 
-            Disabled = Info.Disabled,
             Visible = Info.Visible,
             Destroyed = false,
             RecalculateListSize = nil :: any,
@@ -5742,6 +5493,9 @@ do
         }
 
         local MenuTable
+        local PopupDialog
+        local PopupSearch
+        local BuildPopupList
 
         local hasInitialLabel = type(Dropdown.Text) == "string" and Dropdown.Text ~= ""
 
@@ -5764,7 +5518,7 @@ do
         })
 
         local Display = New("TextButton", {
-            Active = not Dropdown.Disabled,
+            Active = true,
             AnchorPoint = Vector2.new(0, 1),
             BackgroundColor3 = "MainColor",
             Position = UDim2.fromScale(0, 1),
@@ -5809,7 +5563,7 @@ do
         end)
 
         local SearchBox
-        if Info.Searchable then
+        if Info.Variant == "Inline" then
             SearchBox = New("TextBox", {
                 BackgroundTransparency = 1,
                 PlaceholderText = "Search...",
@@ -5824,48 +5578,39 @@ do
                 PaddingLeft = UDim.new(0, 8),
                 Parent = SearchBox,
             })
-        end
 
-        MenuTable = Library:AddContextMenu(
-            Holder,
-            function()
-                return UDim2.new(1, 0, 0, 0)
-            end,
-            function()
-                return { 0, Holder.Size.Y.Offset + 1 }
-            end,
-            2,
-            function(Active: boolean)
-                Display.TextTransparency = (Active and SearchBox) and 1 or 0
-                TweenService:Create(ArrowImage, Library.TweenInfo, {
-                    ImageTransparency = Active and 0 or 0.5,
-                    Rotation = Active and 180 or 0,
-                }):Play()
-                if SearchBox then
+            MenuTable = Library:AddContextMenu(
+                Holder,
+                function()
+                    return UDim2.new(1, 0, 0, 0)
+                end,
+                function()
+                    return { 0, Holder.Size.Y.Offset + 1 }
+                end,
+                2,
+                function(Active: boolean)
+                    Display.TextTransparency = Active and 1 or 0
+                    TweenService:Create(ArrowImage, Library.TweenInfo, {
+                        ImageTransparency = Active and 0 or 0.5,
+                        Rotation = Active and 180 or 0,
+                    }):Play()
                     SearchBox.Text = ""
                     SearchBox.Visible = Active
-                end
-            end,
-            true
-        )
-        Dropdown.Menu = MenuTable
+                end,
+                true
+            )
+            Dropdown.Menu = MenuTable
+        end
 
         function Dropdown:RecalculateListSize(Count)
+            if not MenuTable then
+                return
+            end
             local Y = math.clamp((Count or #Dropdown.Values) * 21, 0, Info.MaxVisibleDropdownItems * 21)
 
             MenuTable:SetSize(function()
                 return UDim2.new(1, 0, 0, Y)
             end)
-        end
-
-        function Dropdown:UpdateColors()
-            if Library.Unloaded then
-                return
-            end
-
-            Label.TextTransparency = Dropdown.Disabled and 0.8 or 0
-            Display.TextTransparency = Dropdown.Disabled and 0.8 or 0
-            ArrowImage.ImageTransparency = Dropdown.Disabled and 0.8 or MenuTable.Active and 0 or 0.5
         end
 
         function Dropdown:RefreshLayout()
@@ -6048,8 +5793,13 @@ do
 
         local DropdownButtons = {}
         function Dropdown:BuildDropdownList()
+            if Info.Variant == "Popup" then
+                if BuildPopupList then
+                    BuildPopupList()
+                end
+                return
+            end
             local Values = type(Dropdown.Values) == "table" and Dropdown.Values or {}
-            local DisabledValues = type(Dropdown.DisabledValues) == "table" and Dropdown.DisabledValues or {}
 
             for Button, _ in DropdownButtons do
                 if Button and typeof(Button) == "Instance" and Button.Parent then
@@ -6061,19 +5811,17 @@ do
             local Count = 0
             for _, Value in Values do
                 local FormattedValue = tostring(Info.FormatListValue and Info.FormatListValue(Value) or Value)
-                if SearchBox and not FormattedValue:lower():find(SearchBox.Text:lower(), 1, true) then
+                if not FormattedValue:lower():find(SearchBox.Text:lower(), 1, true) then
                     continue
                 end
 
                 Count += 1
 
-                local IsDisabled = table.find(DisabledValues, Value)
                 local Table = {}
 
                 local Button = New("TextButton", {
                     BackgroundColor3 = "MainColor",
                     BackgroundTransparency = 1,
-                    LayoutOrder = IsDisabled and 1 or 0,
                     Size = UDim2.new(1, 0, 0, 21),
                     Text = FormattedValue,
                     TextSize = 14,
@@ -6097,43 +5845,29 @@ do
                     end
 
                     Button.BackgroundTransparency = Selected and 0 or 1
-                    Button.TextTransparency = IsDisabled and 0.8 or Selected and 0 or 0.5
+                    Button.TextTransparency = Selected and 0 or 0.5
                 end
 
-                if not IsDisabled then
-                    Button.MouseButton1Click:Connect(function()
-                        local Try = not Selected
+                Button.MouseButton1Click:Connect(function()
+                    Selected = not Selected
+                    if Info.Multi then
+                        Dropdown.Value[Value] = Selected and true or nil
+                    else
+                        Dropdown.Value = Selected and Value or nil
+                    end
 
-                        local activeCount = 0
-                        if Info.Multi then
-                            for _, v in Dropdown.Value do if v then activeCount += 1 end end
-                        else
-                            activeCount = Dropdown.Value ~= nil and 1 or 0
-                        end
-                        local minSel = Info.MinSelection or (Info.AllowNull == false and 1 or 0)
+                    for _, OtherButton in DropdownButtons do
+                        OtherButton:UpdateButton()
+                    end
 
-                        if not (activeCount <= minSel and not Try) then
-                            Selected = Try
-                            if Info.Multi then
-                                Dropdown.Value[Value] = Selected and true or nil
-                            else
-                                Dropdown.Value = Selected and Value or nil
-                            end
+                    Dropdown:Display()
 
-                            for _, OtherButton in DropdownButtons do
-                                OtherButton:UpdateButton()
-                            end
-                        end
+                    Library:UpdateDependencyBoxes()
+                    Library:SafeCallback(Dropdown.Callback, Dropdown.Value)
+                    Library:DispatchListeners(Dropdown.ChangedCallbacks, Dropdown.Value)
 
-                        Dropdown:Display()
-
-                        Library:UpdateDependencyBoxes()
-                        Library:SafeCallback(Dropdown.Callback, Dropdown.Value)
-                        Library:DispatchListeners(Dropdown.ChangedCallbacks, Dropdown.Value)
-
-                        Library:EmitOptionChanged(Idx, Dropdown.Value)
-                    end)
-                end
+                    Library:EmitOptionChanged(Idx, Dropdown.Value)
+                end)
 
                 Table:UpdateButton()
 
@@ -6142,6 +5876,9 @@ do
 
             Dropdown:Display()
             Dropdown:RecalculateListSize(Count)
+            if BuildPopupList then
+                BuildPopupList()
+            end
         end
 
         local function TryApplyPendingValue()
@@ -6203,8 +5940,11 @@ do
             for _, Button in DropdownButtons do
                 Button:UpdateButton()
             end
+            if BuildPopupList then
+                BuildPopupList()
+            end
 
-            if changed and not Dropdown.Disabled then
+            if changed then
                 Library:UpdateDependencyBoxes()
                 Library:SafeCallback(Dropdown.Callback, Dropdown.Value)
                 Library:DispatchListeners(Dropdown.ChangedCallbacks, Dropdown.Value)
@@ -6242,53 +5982,131 @@ do
             TryApplyPendingValue()
         end
 
-        function Dropdown:SetDisabledValues(DisabledValues)
-            Dropdown.DisabledValues = DisabledValues
-            Dropdown:BuildDropdownList()
-        end
-
-        function Dropdown:AddDisabledValues(DisabledValues)
-            if typeof(DisabledValues) == "table" then
-                for _, val in DisabledValues do
-                    table.insert(Dropdown.DisabledValues, val)
-                end
-            elseif typeof(DisabledValues) == "string" then
-                table.insert(Dropdown.DisabledValues, DisabledValues)
-            else
-                return
-            end
-
-            Dropdown:BuildDropdownList()
-        end
-
-        function Dropdown:SetDisabled(Disabled: boolean)
-            Dropdown.Disabled = Disabled
-
-            if Dropdown.TooltipTable then
-                Dropdown.TooltipTable.Disabled = Dropdown.Disabled
-            end
-
-            MenuTable:Close()
-            Display.Active = not Dropdown.Disabled
-            Dropdown:UpdateColors()
-        end
-
         function Dropdown:SetVisible(Visible: boolean)
             Dropdown.Visible = Visible
+            if not Visible then
+                if MenuTable then
+                    MenuTable:Close()
+                end
+                if PopupDialog then
+                    PopupDialog:Dismiss()
+                end
+            end
             Library:RefreshElementLayout(Groupbox, Holder, Dropdown.Visible)
         end
 
         function Dropdown:SetText(Text: string)
             Dropdown.Text = Text
+            if PopupDialog then
+                PopupDialog:SetTitle(Text ~= "" and Text or "Select")
+            end
             Dropdown:RefreshLayout()
         end
 
-        Display.MouseButton1Click:Connect(function()
-            if Dropdown.Disabled then
-                return
+        local function OpenPopup()
+            if not PopupDialog then
+                PopupDialog = Groupbox.Window:AddDialog(Dropdown, {
+                    Title = Dropdown.Text and Dropdown.Text ~= "" and Dropdown.Text or "Select",
+                    Description = "",
+                    Width = 400,
+                    StartHidden = true,
+                    FooterButtons = Info.Multi and { Done = { Title = "Done" } } or {},
+                })
+
+                PopupSearch = New("TextBox", {
+                    BackgroundColor3 = "MainColor",
+                    PlaceholderText = "Search...",
+                    Size = UDim2.new(1, 0, 0, 28),
+                    Text = "",
+                    TextSize = 14,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    LayoutOrder = 1,
+                    ZIndex = 9003,
+                    Parent = PopupDialog.Container,
+                })
+                Library:AddOutline(PopupSearch)
+                AddCorner(PopupSearch, Library.CornerRadius / 2)
+                New("UIPadding", {
+                    PaddingLeft = UDim.new(0, 8),
+                    Parent = PopupSearch,
+                })
+
+                local PopupList = New("ScrollingFrame", {
+                    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+                    BackgroundTransparency = 1,
+                    CanvasSize = UDim2.fromOffset(0, 0),
+                    ScrollBarThickness = 2,
+                    Size = UDim2.new(1, 0, 0, 210),
+                    LayoutOrder = 2,
+                    ZIndex = 9003,
+                    Parent = PopupDialog.Container,
+                })
+                New("UIListLayout", {
+                    SortOrder = Enum.SortOrder.LayoutOrder,
+                    Parent = PopupList,
+                })
+
+                BuildPopupList = function()
+                    if not PopupDialog or PopupDialog.Destroyed or not PopupDialog.Visible then
+                        return
+                    end
+                    for _, Child in PopupList:GetChildren() do
+                        if Child:IsA("TextButton") then
+                            Child:Destroy()
+                        end
+                    end
+
+                    local Query = PopupSearch.Text:lower()
+                    for Index, Value in Dropdown.Values do
+                        local Text = tostring(Info.FormatListValue and Info.FormatListValue(Value) or Value)
+                        if Query ~= "" and not Text:lower():find(Query, 1, true) then
+                            continue
+                        end
+
+                        local Selected = Info.Multi and Dropdown.Value[Value] or Dropdown.Value == Value
+                        local Button = New("TextButton", {
+                            BackgroundColor3 = "MainColor",
+                            BackgroundTransparency = Selected and 0 or 1,
+                            LayoutOrder = Index,
+                            Size = UDim2.new(1, -4, 0, 26),
+                            Text = Text,
+                            TextSize = 14,
+                            TextTransparency = Selected and 0 or 0.5,
+                            TextXAlignment = Enum.TextXAlignment.Left,
+                            ZIndex = 9004,
+                            Parent = PopupList,
+                        })
+                        New("UIPadding", {
+                            PaddingLeft = UDim.new(0, 8),
+                            Parent = Button,
+                        })
+                        Button.MouseButton1Click:Connect(function()
+                            if Info.Multi then
+                                local Selection = table.clone(Dropdown.Value)
+                                Selection[Value] = Selection[Value] and nil or true
+                                Dropdown:SetValue(Selection)
+                            else
+                                Dropdown:SetValue(Selected and nil or Value)
+                                PopupDialog:Dismiss()
+                            end
+                        end)
+                    end
+                end
+                PopupSearch:GetPropertyChangedSignal("Text"):Connect(BuildPopupList)
+                PopupDialog:Resize()
             end
 
-            MenuTable:Toggle()
+            PopupDialog:Show()
+            PopupSearch.Text = ""
+            BuildPopupList()
+        end
+
+        Display.MouseButton1Click:Connect(function()
+            if Info.Variant == "Popup" then
+                OpenPopup()
+            else
+                MenuTable:Toggle()
+            end
         end)
 
         local searchDebounceThread = nil
@@ -6339,12 +6157,6 @@ do
             end
         end
 
-        if typeof(Dropdown.Tooltip) == "string" or typeof(Dropdown.DisabledTooltip) == "string" then
-            Dropdown.TooltipTable = Library:AddTooltip(Dropdown.Tooltip, Dropdown.DisabledTooltip, Display)
-            Dropdown.TooltipTable.Disabled = Dropdown.Disabled
-        end
-
-        Dropdown:UpdateColors()
         Dropdown:Display()
         Dropdown:BuildDropdownList()
         Dropdown:RefreshLayout()
@@ -6355,6 +6167,11 @@ do
             if searchDebounceThread then
                 pcall(task.cancel, searchDebounceThread)
                 searchDebounceThread = nil
+            end
+            if PopupDialog then
+                PopupDialog:Destroy()
+                PopupDialog = nil
+                PopupSearch = nil
             end
         end
         Library:BindComponentLifecycle(Dropdown, Groupbox, Options, Idx)
@@ -6937,12 +6754,12 @@ do
             Text = Config.ToggleText,
             Default = Config.ToggleDefault == true,
         })
-        if Config.KeyPickerId then
-            toggleControl:AddKeyPicker(Config.KeyPickerId, {
-                Default = Config.KeyPickerDefault or "None",
+        if Config.KeybindId then
+            toggleControl:AddKeybind(Config.KeybindId, {
+                Default = Config.KeybindDefault or "None",
                 SyncToggleState = Config.SyncToggleState ~= false,
-                Mode = Config.KeyPickerMode or "Toggle",
-                Text = Config.KeyPickerText or Config.ToggleText,
+                Mode = Config.KeybindMode or "Toggle",
+                Text = Config.KeybindText or Config.ToggleText,
             })
         end
 
@@ -6950,11 +6767,8 @@ do
         local sliderControl = dependencyBox:AddSlider(Config.SliderId, {
             Text = Config.SliderText or Config.ToggleText,
             Default = Config.Default,
-            Min = Config.Min,
-            Max = Config.Max,
+            Limits = Config.Limits,
             Increment = Config.Increment,
-            Rounding = Config.Rounding or 0,
-            Compact = Config.Compact ~= false,
         })
         dependencyBox:SetupDependencies({ { Toggles[Config.ToggleId], true } })
         return toggleControl, sliderControl, dependencyBox
@@ -7679,7 +7493,6 @@ function WindowBuilders.AttachTabBuilders(Window, Refs)
     local Tabs = Refs.Tabs
     local BottomTabs = Refs.BottomTabs
     local TabsPadding = Refs.TabsPadding
-    local _DividerLine = Refs.DividerLine
     local Container = Refs.Container
 
     local function ParseTabArgs(DefaultName, ...)
@@ -9001,6 +8814,7 @@ function WindowBuilders.AttachDialogBuilder(Window, Refs)
         local ButtonsHolder
         local FooterButtonsList = {}
         local DialogScale
+        local DialogCloseTween
         local DialogDestroyed = false
         local DialogVisible = not Info.StartHidden
 
@@ -9278,6 +9092,10 @@ function WindowBuilders.AttachDialogBuilder(Window, Refs)
             if DialogDestroyed or Dialog.Visible then
                 return
             end
+            if DialogCloseTween then
+                DialogCloseTween:Cancel()
+                DialogCloseTween = nil
+            end
 
             if Window.ActiveDialog and Window.ActiveDialog ~= Dialog then
                 Window.ActiveDialog:Dismiss()
@@ -9314,12 +9132,12 @@ function WindowBuilders.AttachDialogBuilder(Window, Refs)
             if Library.ActiveDialog == Dialog then
                 Library.ActiveDialog = nil
             end
-            local CloseTween = TweenService:Create(DialogScale, Library.TweenInfo, { Scale = 0.95 })
+            DialogCloseTween = TweenService:Create(DialogScale, Library.TweenInfo, { Scale = 0.95 })
             TweenService:Create(DialogOverlay, Library.TweenInfo, { BackgroundTransparency = 1 }):Play()
-            CloseTween:Play()
+            DialogCloseTween:Play()
             
             task.delay(Library.TweenInfo.Time, function()
-                if DialogDestroyed then
+                if DialogDestroyed or Dialog.Visible then
                     return
                 end
                 DialogOverlay.Visible = false
@@ -10129,7 +9947,6 @@ function Library:CreateWindow(WindowInfo)
 
         Library.Toggled = Library:IsAnyWindowVisible()
         if not Library.Toggled then
-            TooltipLabel.Visible = false
             Library:CloseTransientElements()
         end
     end
@@ -10273,8 +10090,6 @@ function Library:CreateWindow(WindowInfo)
         end
 
         if not Library.Toggled then
-            TooltipLabel.Visible = false
-
             Library:CloseTransientElements()
         end
     end
@@ -10534,7 +10349,7 @@ Library:GiveSignal(UserInputService.InputBegan:Connect(function(Input: InputObje
     if
         (
             typeof(ToggleKeybind) == "table"
-            and ToggleKeybind.Type == "KeyPicker"
+            and ToggleKeybind.Type == "Keybind"
             and Input.KeyCode.Name == ToggleKeybind.Value
         ) or Input.KeyCode == ToggleKeybind
     then
