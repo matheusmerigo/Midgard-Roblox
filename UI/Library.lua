@@ -6083,10 +6083,10 @@ do
                         Button.MouseButton1Click:Connect(function()
                             if Info.Multi then
                                 local Selection = table.clone(Dropdown.Value)
-                                Selection[Value] = Selection[Value] and nil or true
+                                Selection[Value] = if Selection[Value] then nil else true
                                 Dropdown:SetValue(Selection)
                             else
-                                Dropdown:SetValue(Selected and nil or Value)
+                                Dropdown:SetValue(if Selected then nil else Value)
                                 PopupDialog:Dismiss()
                             end
                         end)
