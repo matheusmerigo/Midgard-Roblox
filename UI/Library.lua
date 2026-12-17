@@ -6037,7 +6037,7 @@ do
                     BackgroundTransparency = 1,
                     CanvasSize = UDim2.fromOffset(0, 0),
                     ScrollBarThickness = 2,
-                    Size = UDim2.new(1, 0, 0, 48),
+                    Size = UDim2.new(1, 0, 0, 144),
                     LayoutOrder = 2,
                     ZIndex = 9003,
                     Parent = PopupDialog.Container,
@@ -6073,14 +6073,12 @@ do
                     end
 
                     local Query = PopupSearch.Text:lower()
-                    local VisibleCount = 0
                     for Index, Value in Dropdown.Values do
                         local Text = tostring(Info.FormatListValue and Info.FormatListValue(Value) or Value)
                         if Query ~= "" and not Text:lower():find(Query, 1, true) then
                             continue
                         end
 
-                        VisibleCount += 1
                         local Selected = Info.Multi and Dropdown.Value[Value] or Dropdown.Value == Value
                         local Button = New("TextButton", {
                             BackgroundColor3 = "MainColor",
@@ -6108,7 +6106,6 @@ do
                             end
                         end)
                     end
-                    PopupList.Size = UDim2.new(1, 0, 0, math.clamp(VisibleCount * 24, 48, 144))
                 end
                 PopupSearch:GetPropertyChangedSignal("Text"):Connect(BuildPopupList)
                 PopupDialog:Resize()
