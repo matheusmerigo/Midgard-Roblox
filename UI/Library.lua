@@ -5997,26 +5997,40 @@ do
 
         function Dropdown:SetText(Text: string)
             Dropdown.Text = Text
-            if PopupDialog then
-                PopupDialog:SetTitle(Text ~= "" and Text or "Select")
-            end
             Dropdown:RefreshLayout()
         end
 
         local function OpenPopup()
             if not PopupDialog then
                 PopupDialog = Groupbox.Window:AddDialog(Dropdown, {
-                    Title = Dropdown.Text and Dropdown.Text ~= "" and Dropdown.Text or "Select",
+                    Title = "",
                     Description = "",
-                    Width = 400,
+                    Width = 320,
                     StartHidden = true,
-                    FooterButtons = Info.Multi and { Done = { Title = "Done" } } or {},
+                    AutoDismiss = false,
+                    FooterButtons = {
+                        Clear = {
+                            Icon = 120673332095664,
+                            Variant = "Ghost",
+                            Order = 1,
+                            Callback = function()
+                                Dropdown:ClearSelection()
+                            end,
+                        },
+                        Confirm = {
+                            Icon = 136734716346836,
+                            Order = 2,
+                            Callback = function(Dialog)
+                                Dialog:Dismiss()
+                            end,
+                        },
+                    },
                 })
 
                 PopupSearch = New("TextBox", {
                     BackgroundColor3 = "MainColor",
                     PlaceholderText = "Search...",
-                    Size = UDim2.new(1, 0, 0, 28),
+                    Size = UDim2.new(1, 0, 0, 26),
                     Text = "",
                     TextSize = 14,
                     TextXAlignment = Enum.TextXAlignment.Left,
@@ -6036,7 +6050,7 @@ do
                     BackgroundTransparency = 1,
                     CanvasSize = UDim2.fromOffset(0, 0),
                     ScrollBarThickness = 2,
-                    Size = UDim2.new(1, 0, 0, 210),
+                    Size = UDim2.new(1, 0, 0, 48),
                     LayoutOrder = 2,
                     ZIndex = 9003,
                     Parent = PopupDialog.Container,
@@ -6057,18 +6071,20 @@ do
                     end
 
                     local Query = PopupSearch.Text:lower()
+                    local VisibleCount = 0
                     for Index, Value in Dropdown.Values do
                         local Text = tostring(Info.FormatListValue and Info.FormatListValue(Value) or Value)
                         if Query ~= "" and not Text:lower():find(Query, 1, true) then
                             continue
                         end
 
+                        VisibleCount += 1
                         local Selected = Info.Multi and Dropdown.Value[Value] or Dropdown.Value == Value
                         local Button = New("TextButton", {
                             BackgroundColor3 = "MainColor",
                             BackgroundTransparency = Selected and 0 or 1,
                             LayoutOrder = Index,
-                            Size = UDim2.new(1, -4, 0, 26),
+                            Size = UDim2.new(1, -4, 0, 24),
                             Text = Text,
                             TextSize = 14,
                             TextTransparency = Selected and 0 or 0.5,
@@ -6087,10 +6103,10 @@ do
                                 Dropdown:SetValue(Selection)
                             else
                                 Dropdown:SetValue(if Selected then nil else Value)
-                                PopupDialog:Dismiss()
                             end
                         end)
                     end
+                    PopupList.Size = UDim2.new(1, 0, 0, math.clamp(VisibleCount * 24, 48, 156))
                 end
                 PopupSearch:GetPropertyChangedSignal("Text"):Connect(BuildPopupList)
                 PopupDialog:Resize()
@@ -9052,8 +9068,15 @@ function WindowBuilders.AttachDialogBuilder(Window, Refs)
 
             DialogFrame.Size = UDim2.fromOffset(TargetWidth, 0)
 
-            local _DescX, DescY = Library:GetTextBounds(DescriptionLabel.Text, Library.Scheme.Font, 14, TargetWidth - 30)
-            DescriptionLabel.Size = UDim2.new(1, 0, 0, DescY)
+            local HasTitle = TitleLabel.Text ~= ""
+            local HasDescription = DescriptionLabel.Text ~= ""
+            TitleRow.Visible = HasTitle
+            DescriptionLabel.Visible = HasDescription
+            HeaderContainer.Visible = HasTitle or HasDescription
+            if HasDescription then
+                local _DescX, DescY = Library:GetTextBounds(DescriptionLabel.Text, Library.Scheme.Font, 14, TargetWidth - 30)
+                DescriptionLabel.Size = UDim2.new(1, 0, 0, DescY)
+            end
 
             local HasElements = false
             for _, v in DialogContainer:GetChildren() do
@@ -9237,6 +9260,9 @@ function WindowBuilders.AttachDialogBuilder(Window, Refs)
             BtnWrap.HoverColor = NewVariant == "Ghost" and Library.Scheme.MainColor or Library:GetBetterColor(BtnColor, 10)
             BtnWrap.TextBtn.BackgroundColor3 = BtnColor
             BtnWrap.Label.TextColor3 = TextColor
+            if BtnWrap.Icon then
+                BtnWrap.Icon.ImageColor3 = TextColor
+            end
         end
 
         function Dialog:SetButtonOrder(ButtonIdx, Order)
@@ -9249,6 +9275,7 @@ function WindowBuilders.AttachDialogBuilder(Window, Refs)
             Dialog:RemoveFooterButton(ButtonIdx)
 
             local WaitTime = ButtonInfo.WaitTime or 0
+            local ParsedIcon = Library:GetCustomIcon(ButtonInfo.Icon)
 
             local ButtonContainer = New("Frame", {
                 BackgroundTransparency = 1,
@@ -9281,11 +9308,13 @@ function WindowBuilders.AttachDialogBuilder(Window, Refs)
             Library:AddOutline(TextBtn)
             AddCorner(TextBtn)
 
-            New("UIPadding", {
-                PaddingLeft = UDim.new(0, 15),
-                PaddingRight = UDim.new(0, 15),
-                Parent = TextBtn,
-            })
+            if not ParsedIcon then
+                New("UIPadding", {
+                    PaddingLeft = UDim.new(0, 15),
+                    PaddingRight = UDim.new(0, 15),
+                    Parent = TextBtn,
+                })
+            end
 
             local TextColor = Library.Scheme.FontColor
             if Variant == "Primary" then
@@ -9297,17 +9326,39 @@ function WindowBuilders.AttachDialogBuilder(Window, Refs)
             local BtnLabel = New("TextLabel", {
                 BackgroundTransparency = 1,
                 Size = UDim2.fromScale(1, 1),
-                Text = ButtonInfo.Title or ButtonIdx,
+                Text = ParsedIcon and "" or ButtonInfo.Title or ButtonIdx,
                 TextColor3 = TextColor,
                 TextTransparency = WaitTime > 0 and 0.5 or 0,
                 TextSize = 14,
+                Visible = not ParsedIcon,
                 ZIndex = 9002,
                 Parent = TextBtn,
             })
-            
-            local LabelX, _ = Library:GetTextBounds(BtnLabel.Text, Library.Scheme.Font, 14, 250)
-            ButtonContainer.Size = UDim2.fromOffset(LabelX + 30, 26)
-            TextBtn.Size = UDim2.fromOffset(LabelX + 30, 26)
+
+            local BtnIcon
+            if ParsedIcon then
+                BtnIcon = New("ImageLabel", {
+                    AnchorPoint = Vector2.new(0.5, 0.5),
+                    BackgroundTransparency = 1,
+                    Image = ParsedIcon.Url,
+                    ImageColor3 = TextColor,
+                    ImageRectOffset = ParsedIcon.ImageRectOffset,
+                    ImageRectSize = ParsedIcon.ImageRectSize,
+                    ImageTransparency = WaitTime > 0 and 0.5 or 0,
+                    Position = UDim2.fromScale(0.5, 0.5),
+                    Size = UDim2.fromOffset(16, 16),
+                    ZIndex = 9003,
+                    Parent = TextBtn,
+                })
+            end
+
+            local ButtonWidth = 26
+            if not ParsedIcon then
+                local LabelX, _ = Library:GetTextBounds(BtnLabel.Text, Library.Scheme.Font, 14, 250)
+                ButtonWidth = LabelX + 30
+            end
+            ButtonContainer.Size = UDim2.fromOffset(ButtonWidth, 26)
+            TextBtn.Size = UDim2.fromOffset(ButtonWidth, 26)
 
             local ProgressBar
             if WaitTime > 0 then
@@ -9330,6 +9381,7 @@ function WindowBuilders.AttachDialogBuilder(Window, Refs)
                 Container = ButtonContainer,
                 TextBtn = TextBtn,
                 Label = BtnLabel,
+                Icon = BtnIcon,
                 Variant = Variant,
                 ActiveColor = ActiveColor,
                 HoverColor = HoverColor,
@@ -9338,9 +9390,15 @@ function WindowBuilders.AttachDialogBuilder(Window, Refs)
                     if Disabled then
                         TweenService:Create(TextBtn, Library.TweenInfo, { BackgroundTransparency = 0.5 }):Play()
                         TweenService:Create(BtnLabel, Library.TweenInfo, { TextTransparency = 0.5 }):Play()
+                        if BtnIcon then
+                            TweenService:Create(BtnIcon, Library.TweenInfo, { ImageTransparency = 0.5 }):Play()
+                        end
                     else
                         TweenService:Create(TextBtn, Library.TweenInfo, { BackgroundTransparency = 0 }):Play()
                         TweenService:Create(BtnLabel, Library.TweenInfo, { TextTransparency = 0 }):Play()
+                        if BtnIcon then
+                            TweenService:Create(BtnIcon, Library.TweenInfo, { ImageTransparency = 0 }):Play()
+                        end
                     end
                 end
             }
