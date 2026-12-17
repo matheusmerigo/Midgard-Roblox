@@ -8362,6 +8362,7 @@ function WindowBuilders.AttachTabBuilders(Window, Refs)
                     Container = Container,
 
                     Tab = Tab,
+                    Window = Window,
                     Elements = {},
                     DependencyBoxes = {},
                 }
